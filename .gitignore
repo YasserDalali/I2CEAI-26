@@ -1,0 +1,12 @@
+data/
+colab-test/
+runs/
+results/
+.venv/
+.env
+__pycache__/
+*.pt
+*.weights
+*.pyc
+.colab_state.json
+_logs_push/
