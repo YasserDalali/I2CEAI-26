@@ -209,3 +209,14 @@ def test_main_failure_pushes_error_log_and_waits(tmp_path, monkeypatch):
     assert "CUDA out of memory" in error_log
     # data stage completion survives so the retry resumes from train
     assert colab_driver.load_state(work)["completed"] == ["data"]
+
+
+def test_notebook_is_valid_and_thin():
+    nb = json.loads(Path(__file__).resolve().parents[1].joinpath("PPE_Colab.ipynb").read_text())
+    assert nb["nbformat"] == 4
+    sources = ["".join(c["source"]) for c in nb["cells"]]
+    joined = "\n".join(sources)
+    assert "colab_driver.py" in joined            # runs the driver, not inline code
+    assert "userdata" in joined                    # reads Colab Secrets
+    assert "YasserDalali/research-ppe" in joined   # clones the right repo
+    assert len(nb["cells"]) <= 10                  # stays thin
