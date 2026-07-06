@@ -1,9 +1,41 @@
 """Tests for the Colab vibe-loop driver. No GPU or network required."""
 from __future__ import annotations
 
+import subprocess
 import sys
+from pathlib import Path
 
 import colab_driver
+
+GIT_ID = ["-c", "user.email=test@test", "-c", "user.name=Test"]
+
+
+def make_seeded_origin(tmp_path: Path) -> Path:
+    """Bare repo with one commit on main, acting as GitHub."""
+    origin = tmp_path / "origin.git"
+    subprocess.run(["git", "init", "--bare", "-b", "main", str(origin)],
+                   check=True, capture_output=True)
+    seed = tmp_path / "seed"
+    subprocess.run(["git", "clone", str(origin), str(seed)], check=True, capture_output=True)
+    (seed / "hello.txt").write_text("hi\n")
+    subprocess.run(["git", "-C", str(seed), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(seed), *GIT_ID, "commit", "-m", "seed"],
+                   check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(seed), "push", "origin", "main"],
+                   check=True, capture_output=True)
+    return origin
+
+
+def clone_repo(origin: Path, dest: Path) -> Path:
+    subprocess.run(["git", "clone", str(origin), str(dest)], check=True, capture_output=True)
+    return dest
+
+
+def branch_file(origin: Path, branch: str, path: str) -> str:
+    return subprocess.run(
+        ["git", "-C", str(origin), "show", f"{branch}:{path}"],
+        check=True, capture_output=True, text=True,
+    ).stdout
 
 
 def test_stages_to_run_all_when_fresh():
@@ -55,3 +87,67 @@ def test_build_status_failed():
 def test_build_status_success():
     s = colab_driver.build_status("eval", 0, "abc123", quick=False, success=True)
     assert s["status"] == "SUCCESS"
+
+
+def test_remote_main_sha_matches_head(tmp_path):
+    origin = make_seeded_origin(tmp_path)
+    work = clone_repo(origin, tmp_path / "work")
+    assert colab_driver.remote_main_sha(str(origin)) == colab_driver.head_sha(work)
+
+
+def test_push_logs_creates_branch_and_files(tmp_path):
+    origin = make_seeded_origin(tmp_path)
+    work = clone_repo(origin, tmp_path / "work")
+    colab_driver.push_logs(
+        "run-001", {"error.log": "boom\n", "status.json": "{}"}, str(origin), work
+    )
+    assert branch_file(origin, "colab-logs", "run-001/error.log") == "boom\n"
+    # second push appends to the existing branch
+    colab_driver.push_logs("run-002", {"error.log": "boom2\n"}, str(origin), work)
+    assert branch_file(origin, "colab-logs", "run-001/error.log") == "boom\n"
+    assert branch_file(origin, "colab-logs", "run-002/error.log") == "boom2\n"
+    assert not (work / "_logs_push").exists()
+
+
+def test_wait_for_new_commit_returns_on_change(tmp_path):
+    origin = make_seeded_origin(tmp_path)
+    work = clone_repo(origin, tmp_path / "work")
+    old_sha = colab_driver.head_sha(work)
+    (work / "fix.txt").write_text("fixed\n")
+    subprocess.run(["git", "-C", str(work), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(work), *GIT_ID, "commit", "-m", "fix"],
+                   check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(work), "push", "origin", "main"],
+                   check=True, capture_output=True)
+    new_sha = colab_driver.wait_for_new_commit(str(origin), old_sha, interval=0.05)
+    assert new_sha == colab_driver.head_sha(work)
+
+
+def test_sync_to_main_resets_to_origin(tmp_path):
+    origin = make_seeded_origin(tmp_path)
+    a = clone_repo(origin, tmp_path / "a")
+    b = clone_repo(origin, tmp_path / "b")
+    (b / "hello.txt").write_text("updated\n")
+    subprocess.run(["git", "-C", str(b), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(b), *GIT_ID, "commit", "-m", "update"],
+                   check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(b), "push", "origin", "main"],
+                   check=True, capture_output=True)
+    colab_driver.sync_to_main(a)
+    assert (a / "hello.txt").read_text() == "updated\n"
+
+
+def test_authed_repo_url_injects_token(tmp_path, monkeypatch):
+    origin = make_seeded_origin(tmp_path)
+    work = clone_repo(origin, tmp_path / "work")
+    subprocess.run(["git", "-C", str(work), "remote", "set-url", "origin",
+                    "https://github.com/YasserDalali/research-ppe.git"], check=True)
+    monkeypatch.setenv("GH_TOKEN", "tok123")
+    url = colab_driver.authed_repo_url(work)
+    assert url == "https://x-access-token:tok123@github.com/YasserDalali/research-ppe.git"
+
+
+def test_authed_repo_url_passthrough_for_local_paths(tmp_path):
+    origin = make_seeded_origin(tmp_path)
+    work = clone_repo(origin, tmp_path / "work")
+    assert colab_driver.authed_repo_url(work) == str(origin)

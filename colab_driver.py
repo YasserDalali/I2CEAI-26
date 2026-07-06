@@ -10,6 +10,8 @@ Usage (from the repo root, normally inside Colab):
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import subprocess
 import sys
 import time
@@ -80,3 +82,74 @@ def build_status(stage: str, exit_code: int, commit: str, quick: bool, success: 
         "gpu": gpu_name(),
         "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S"),
     }
+
+
+def head_sha(root: Path) -> str:
+    return subprocess.run(
+        ["git", "-C", str(root), "rev-parse", "HEAD"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+
+
+def remote_main_sha(repo_url: str) -> str:
+    out = subprocess.run(
+        ["git", "ls-remote", repo_url, "refs/heads/main"],
+        capture_output=True, text=True, check=True,
+    ).stdout
+    return out.split()[0] if out.strip() else ""
+
+
+def authed_repo_url(root: Path) -> str:
+    """Origin URL, with GH_TOKEN injected for GitHub pushes (Colab has no creds)."""
+    url = subprocess.run(
+        ["git", "-C", str(root), "remote", "get-url", "origin"],
+        capture_output=True, text=True, check=True,
+    ).stdout.strip()
+    token = os.environ.get("GH_TOKEN", "")
+    if token and url.startswith("https://github.com/"):
+        return url.replace("https://", f"https://x-access-token:{token}@", 1)
+    return url
+
+
+def push_logs(run_id: str, files: dict, repo_url: str, workdir: Path) -> None:
+    """Commit files under <run_id>/ on the colab-logs branch of repo_url."""
+    tmp = workdir / "_logs_push"
+    if tmp.exists():
+        shutil.rmtree(tmp)
+    cloned = subprocess.run(
+        ["git", "clone", "--depth", "1", "--branch", "colab-logs", repo_url, str(tmp)],
+        capture_output=True, text=True,
+    )
+    if cloned.returncode != 0:  # colab-logs branch doesn't exist yet
+        subprocess.run(["git", "init", "-b", "colab-logs", str(tmp)],
+                       check=True, capture_output=True)
+        subprocess.run(["git", "-C", str(tmp), "remote", "add", "origin", repo_url],
+                       check=True)
+    for key, val in (("user.email", "colab-driver@vibe.loop"), ("user.name", "Colab Driver")):
+        subprocess.run(["git", "-C", str(tmp), "config", key, val], check=True)
+    target = tmp / run_id
+    target.mkdir(parents=True, exist_ok=True)
+    for name, content in files.items():
+        (target / name).write_text(content)
+    subprocess.run(["git", "-C", str(tmp), "add", "-A"], check=True)
+    subprocess.run(["git", "-C", str(tmp), "commit", "-m", f"colab log {run_id}"],
+                   check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(tmp), "push", "origin", "colab-logs"],
+                   check=True, capture_output=True)
+    shutil.rmtree(tmp)
+
+
+def wait_for_new_commit(repo_url: str, current_sha: str, interval: float = 60.0) -> str:
+    print(f"Waiting for a fix commit on main (currently {current_sha[:8]})...", flush=True)
+    while True:
+        sha = remote_main_sha(repo_url)
+        if sha and sha != current_sha:
+            print(f"New commit detected: {sha[:8]}", flush=True)
+            return sha
+        time.sleep(interval)
+
+
+def sync_to_main(root: Path) -> None:
+    subprocess.run(["git", "-C", str(root), "fetch", "origin", "main"], check=True)
+    subprocess.run(["git", "-C", str(root), "reset", "--hard", "origin/main"],
+                   check=True, capture_output=True)
