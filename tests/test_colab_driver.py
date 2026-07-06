@@ -1,6 +1,7 @@
 """Tests for the Colab vibe-loop driver. No GPU or network required."""
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -151,3 +152,60 @@ def test_authed_repo_url_passthrough_for_local_paths(tmp_path):
     origin = make_seeded_origin(tmp_path)
     work = clone_repo(origin, tmp_path / "work")
     assert colab_driver.authed_repo_url(work) == str(origin)
+
+
+def test_main_success_reports_to_colab_logs(tmp_path, monkeypatch):
+    origin = make_seeded_origin(tmp_path)
+    work = clone_repo(origin, tmp_path / "work")
+    monkeypatch.chdir(work)
+    monkeypatch.setattr(colab_driver, "run_stage", lambda stage, quick: (0, f"{stage} ok\n"))
+
+    rc = colab_driver.main([])
+
+    assert rc == 0
+    listing = subprocess.run(
+        ["git", "-C", str(origin), "ls-tree", "--name-only", "colab-logs"],
+        check=True, capture_output=True, text=True,
+    ).stdout.split()
+    assert len(listing) == 1 and listing[0].startswith("run-")
+    status = json.loads(branch_file(origin, "colab-logs", f"{listing[0]}/status.json"))
+    assert status["status"] == "SUCCESS"
+    # all stages recorded complete
+    assert colab_driver.load_state(work)["completed"] == ["data", "train", "eval"]
+
+
+def test_main_failure_pushes_error_log_and_waits(tmp_path, monkeypatch):
+    origin = make_seeded_origin(tmp_path)
+    work = clone_repo(origin, tmp_path / "work")
+    monkeypatch.chdir(work)
+
+    def fake_stage(stage, quick):
+        return (0, "ok\n") if stage == "data" else (1, "Traceback: CUDA out of memory\n")
+
+    waited = {}
+
+    def fake_wait(repo_url, sha, interval=60.0):
+        waited["called"] = True
+        raise KeyboardInterrupt  # stop the loop instead of waiting forever
+
+    monkeypatch.setattr(colab_driver, "run_stage", fake_stage)
+    monkeypatch.setattr(colab_driver, "wait_for_new_commit", fake_wait)
+
+    try:
+        colab_driver.main(["--poll-interval", "0.05"])
+    except KeyboardInterrupt:
+        pass
+
+    assert waited.get("called") is True
+    listing = subprocess.run(
+        ["git", "-C", str(origin), "ls-tree", "--name-only", "colab-logs"],
+        check=True, capture_output=True, text=True,
+    ).stdout.split()
+    assert len(listing) == 1
+    status = json.loads(branch_file(origin, "colab-logs", f"{listing[0]}/status.json"))
+    assert status["status"] == "FAILED"
+    assert status["stage"] == "train"
+    error_log = branch_file(origin, "colab-logs", f"{listing[0]}/error.log")
+    assert "CUDA out of memory" in error_log
+    # data stage completion survives so the retry resumes from train
+    assert colab_driver.load_state(work)["completed"] == ["data"]

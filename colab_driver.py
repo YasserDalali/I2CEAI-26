@@ -9,6 +9,7 @@ Usage (from the repo root, normally inside Colab):
 """
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import shutil
@@ -153,3 +154,67 @@ def sync_to_main(root: Path) -> None:
     subprocess.run(["git", "-C", str(root), "fetch", "origin", "main"], check=True)
     subprocess.run(["git", "-C", str(root), "reset", "--hard", "origin/main"],
                    check=True, capture_output=True)
+
+
+def main(argv: list | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Colab vibe-loop driver")
+    parser.add_argument("--quick", action="store_true", help="5-epoch yolov8n smoke run")
+    parser.add_argument("--force-all", action="store_true", help="rerun completed stages")
+    parser.add_argument("--poll-interval", type=float, default=60.0)
+    args = parser.parse_args(argv)
+
+    root = Path.cwd()
+    repo_url = authed_repo_url(root)
+    state = {"completed": []} if args.force_all else load_state(root)
+
+    while True:
+        failed = None
+        for stage in stages_to_run(state):
+            print(f"\n=== STAGE: {stage} ===", flush=True)
+            code, output = run_stage(stage, args.quick)
+            if code == 0:
+                state["completed"].append(stage)
+                save_state(root, state)
+            else:
+                failed = (stage, code, output)
+                break
+
+        run_id = "run-" + time.strftime("%Y%m%d-%H%M%S")
+        if failed is None:
+            files = {
+                "status.json": json.dumps(
+                    build_status("eval", 0, head_sha(root), args.quick, True), indent=2
+                )
+            }
+            metrics = root / "results" / "experiment_results.json"
+            if metrics.exists():
+                files["metrics.json"] = metrics.read_text()
+            try:
+                push_logs(run_id, files, repo_url, root)
+            except subprocess.CalledProcessError as exc:
+                print(f"WARNING: could not push success report: {exc}", flush=True)
+            print("\n=== SUCCESS — pipeline complete, report pushed to colab-logs ===")
+            return 0
+
+        stage, code, output = failed
+        files = {
+            "error.log": output,
+            "status.json": json.dumps(
+                build_status(stage, code, head_sha(root), args.quick, False), indent=2
+            ),
+        }
+        try:
+            push_logs(run_id, files, repo_url, root)
+            print(f"\n=== Stage '{stage}' FAILED (exit {code}) — log pushed as {run_id} ===",
+                  flush=True)
+        except subprocess.CalledProcessError as exc:
+            print(f"\nERROR: stage '{stage}' failed AND the log push failed ({exc}).",
+                  flush=True)
+            print("Check GH_TOKEN in Colab Secrets. Error output above — paste it to your LLM manually.",
+                  flush=True)
+        wait_for_new_commit(repo_url, head_sha(root), args.poll_interval)
+        sync_to_main(root)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
