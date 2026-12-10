@@ -1,74 +1,150 @@
 {
-  "kicker": "PAPER · IN PREPARATION",
-  "right": "I2CEAI'26 · MARRAKESH",
+  "kicker": "PAPER · I2CEAI 2026 · SPRINGER LNNS",
+  "right": "I2CEAI'26 · KHOURIBGA",
   "title": "Beyond Human Vigilance: Domain-Adapted PPE Compliance Detection on CCTV at an Operating Chemical Plant",
-  "lede": "The cameras are already installed at every plant; the attention behind them is not. A YOLOv8n detector is fine-tuned on chemical-plant imagery, and the experiment asks whether a construction-benchmark detector transfers there at all.",
+  "lede": "The cameras are already installed at every plant; the attention behind them is not. Four models and one protocol on 207 held-out plant frames: what makes a detector work on a phosphate plant is plant imagery, not more public data.",
   "rows": [
     ["authors", "Amine Zeguendry · Yasser Dalali · Mohammed Taha Eladli"],
     ["affiliation", "LAMIGEP, EMSI Marrakech · Cadi Ayyad University"],
     ["site", "OCP Group phosphate-processing facilities"],
-    ["status", "methods and protocol written · measurement run pending"]
+    ["venue", "I2CEAI 2026 proceedings, Springer LNNS · no published record yet"],
+    ["numbers", "revision branch · paper/results/metrics.md, 14 runs"]
   ],
   "claim": {
-    "question": "Does a detector trained on the standard construction benchmark transfer to an operating chemical plant?",
+    "question": "Is the gain from plant imagery, or just from training on more data?",
     "cells": [
-      ["baseline", "The public construction-benchmark detector, on its own validation split: 58.1 precision, 64.4 recall, 59.1 mAP@50."],
-      ["treatment", "The same architecture fine-tuned on a fused industrial corpus: three public sources, weighted site imagery, and a gas-mask class."],
-      ["metric", "Shared-class precision, recall and mAP@50 on held-out OCP frames and on an industrial proxy set, under one protocol."]
+      ["baseline", "B, construction only: the public benchmark model as a practitioner deploys it. 43.9 mAP@50 on plant frames."],
+      ["treatment", "A, public plus plant: same architecture, same protocol, plant frames added. 72.5 mAP@50 on the same frames."],
+      ["controls", "P adds public data with plant frames held out (16.6 points down). S matches A's training size without plant frames (2.9 points up on P)."]
     ],
-    "note": "The paper's framing: the contribution is domain coverage, not architecture. A size-matched control is listed as future work, because the fused corpus is also the larger one."
+    "note": "One factor per step, so the 42.3-point gap between S and A is attributable to plant imagery rather than to dataset size."
   },
   "method": {
-    "title": "the retrofit, three stages",
+    "title": "four models, one protocol",
     "stages": [
-      ["1", "Detect", "YOLOv8n reads frames from the CCTV cameras a site already runs"],
-      ["2", "Adapt", "fine-tune on the fused PPE corpus, ending with weighted site imagery"],
-      ["3", "Alert", "flag a violation and dispatch it to safety staff"]
+      ["B", "Construction only", "public benchmark, as deployed"],
+      ["P", "Public, plant off", "more public data, plant frames held out"],
+      ["S", "Public, size of A", "same training size, still no plant frames"],
+      ["A", "Public + plant", "plant imagery added, 5-fold out-of-fold"]
     ],
-    "decisive": 1,
+    "decisive": 3,
     "cells": [
-      ["data", "Roboflow PPE-Detection, SH17 capped at 1,500 train / 300 val / 300 test, gas masks (384 images), weighted OCP imagery"],
-      ["model", "YOLOv8n · 3.0M parameters · 8.1 GFLOPs · 6.3 MB weights · 640 × 640"],
-      ["classes", "one 10-class map with explicit no_helmet, no_gloves and no_goggle, plus gas mask"],
-      ["compute", "Colab GPU driven by a git loop; metrics come back on the colab-logs branch"]
+      ["data", "Roboflow PPE-Detection, SH17 capped at 1,500 / 300 / 300, gas masks (384 images), OCP site imagery at 3x sampling weight"],
+      ["model", "YOLOv8n · 3.0M parameters · 8.1 GFLOPs · 6.3 MB · 640 x 640"],
+      ["test set", "207 held-out plant frames from 14 recordings, never seen in training; shared classes at confidence 0.25 and IoU 0.5"],
+      ["compute", "one Tesla T4 · 14 runs x 50 epochs · about 5 min per B run, 40 min per S or A run"]
     ],
-    "note": "One constraint shapes the design: it has to retrofit onto installed cameras, so no new imaging hardware and a nano-scale detector."
+    "note": "Every model is scored on the same frames with one matcher; differences are paired, with 95% intervals from 1,000 recording resamples."
   },
   "result": {
-    "title": "the central comparison",
-    "metric": "mAP@50 on held-out OCP imagery · higher is better",
+    "title": "what plant imagery is worth",
+    "metric": "mAP@50 on 207 plant frames, 5 common classes · higher is better",
     "axis_max": "100",
     "scale_max": 100,
     "bars": [
-      {"label": "Generic", "sub": "construction benchmark, as published", "value": 59.1, "display": "59.1"},
-      {"label": "Adapted", "sub": "fine-tuned on the fused corpus", "value": null}
+      {"label": "B", "sub": "construction only, three seeds", "value": 43.9, "display": "43.9"},
+      {"label": "P", "sub": "more public data, plant frames off", "value": 27.3, "display": "27.3"},
+      {"label": "S", "sub": "public data at A's training size", "value": 30.2, "display": "30.2"},
+      {"label": "A", "sub": "public plus plant imagery", "value": 72.5, "display": "72.5"}
     ],
-    "highlight": 1,
+    "highlight": 3,
+    "delta": "+42.3 points",
+    "delta_sub": "A - S, 95% CI [37.8, 47.2] · positive in all 1,000 resamples",
     "matrix": {
       "cols": ["P (%)", "R (%)", "MAP@50 (%)"],
       "rows": [
-        ["Generic, own val.", "58.1", "64.4", "59.1"],
-        ["Generic, OCP", "PENDING", "PENDING", "PENDING"],
-        ["Adapted, OCP", "PENDING", "PENDING", "PENDING"]
+        ["B, construction only", "59.2", "48.9", "43.9"],
+        ["P, public only", "39.3", "34.3", "27.3"],
+        ["S, public at A's size", "43.7", "36.8", "30.2"],
+        ["A, public + plant", "84.5", "83.6", "72.5"]
       ]
     },
-    "note": "The 58.1 / 64.4 / 59.1 row is the Roboflow PPE benchmark's own published validation numbers, cited in the paper, not measured in this repo. Every other cell is a placeholder in the manuscript until the training rerun lands."
+    "note": "More public data with plant frames held out costs 16.6 points (P - B, 95% CI [-21.8, -11.7]); matching A's training size without plant frames recovers 2.9. On all seven classes A reaches 55.1 against 19.5 for P."
   },
   "limits": {
-    "title": "what this does not show yet",
+    "title": "what this does not show",
     "items": [
-      ["No measured result", "Every number in the results section of the manuscript is a placeholder waiting on the training rerun. This page gets numbers when the run produces them, not before."],
-      ["Comparison confounds", "The generic baseline trains on far less data than the fused corpus, so the comparison measures what deploying the public model yields, not the isolated effect of domain coverage."],
-      ["Small and distant objects", "Gloves and goggles are a few pixels wide in a wide CCTV view, and a nano-scale detector loses them well before it loses helmets or vests."],
-      ["Dust, rain and low light", "Plausibly worse than any figure this paper will report, and not measured at all."],
-      ["Gas masks are scarce", "The class is deliberately not oversampled, so its training incidence stays low relative to how much it matters in chemical processing."],
-      ["Site imagery stays private", "OCP frames cannot be released, so the qualitative side-by-side cannot appear in the public paper."]
+      ["Gloves and goggles are not detected", "A finds no gloves and 0.1% AP on goggles: in the 640-pixel input the median plant glove is 12 pixels across. Resolution does not fix it, plant examples do, and there are 31 glove boxes in the whole test set."],
+      ["Gas masks stay weak", "23.4% AP for A against 1.4% for S. 41 of 59 masks have a matching box at some confidence, only 11 above 0.25."],
+      ["207 frames, one site", "All plant numbers come from 14 recordings at OCP phosphate sites. Nothing here says how the pipeline behaves at another plant, or in another industry."],
+      ["Site imagery stays private", "The frames cannot be released, so the public repo carries the numbers and the protocol rather than the evidence images."],
+      ["No end-to-end throughput", "11.7 ms per frame on a T4 at 640 px (19.7 ms at 1280) excludes video decoding, network transfer and alert handling. Multi-camera throughput is not measured."],
+      ["Absence classes unmeasured on site", "Plant frames carry no no_helmet or no_gloves labels, so compliance absences are not assessed on the deployment domain itself."]
     ],
-    "status": "Done: fused dataset, annotated site corpus, frozen evaluation protocol. Pending: the rerun with the fixed SH17 remap and gas-mask class, per-class metrics, confusion matrix, T4 latency."
+    "status": "Measured: 14 runs, the plant-frame ablation with confidence intervals, per-class AP, the threshold sweep, single-frame speed. Not measured: a second site, end-to-end throughput, absence classes on plant frames."
   },
   "footer": {
-    "status": "in preparation · results pending",
-    "note": "I2CEAI'26 · one paper, one pipeline",
-    "links": [["paper", "paper/main.tex"], ["pipeline", "run_experiment.py"], ["setup", "docs/setup.md"], ["plan", "content/chapter-plan.md"]]
-  }
+    "status": "results measured · I2CEAI 2026 proceedings in press",
+    "note": "I2CEAI'26 · Springer LNNS · no DOI yet",
+    "links": [
+      ["results", "revision · paper/results/metrics.md"],
+      ["paper", "revision · paper/main.tex"],
+      ["code", "run_experiment.py"],
+      ["setup", "docs/setup.md"]
+    ]
+  },
+  "diagrams": [
+    {
+      "title": "the retrofit, end to end",
+      "right": "no new imaging hardware",
+      "height": 300,
+      "nodes": [
+        {"id": "cam", "x": 32, "y": 100, "w": 170, "h": 86, "tag": "site", "label": "Existing CCTV", "sub": "the cameras a plant already runs"},
+        {"id": "samp", "x": 222, "y": 100, "w": 150, "h": 86, "tag": "capture", "label": "Frame sampler", "sub": "5 fps per stream"},
+        {"id": "det", "x": 392, "y": 100, "w": 170, "h": 86, "tag": "detect", "label": "YOLOv8n @ 640", "sub": "3.0M params · 11.7 ms per frame on a T4"},
+        {"id": "rule", "x": 582, "y": 100, "w": 170, "h": 86, "tag": "decide", "label": "Compliance rule", "sub": "per person: helmet, vest, boots, gas mask"},
+        {"id": "act", "x": 772, "y": 100, "w": 164, "h": 86, "tag": "act", "label": "Alert to HSE", "sub": "existing dispatch, logged"}
+      ],
+      "arrows": [
+        {"from": "cam", "to": "samp", "from_side": "r", "to_side": "l"},
+        {"from": "samp", "to": "det", "from_side": "r", "to_side": "l"},
+        {"from": "det", "to": "rule", "from_side": "r", "to_side": "l"},
+        {"from": "rule", "to": "act", "from_side": "r", "to_side": "l"}
+      ],
+      "notes": [
+        "The constraint is the retrofit: the pipeline reads the streams a site already has, so no new camera and the detector stays nano-scale.",
+        "11.7 ms per frame excludes video decoding, transfer and alerting: a per-frame figure, not a measured multi-camera throughput."
+      ]
+    },
+    {
+      "title": "the ablation, one factor per step",
+      "right": "207 held-out plant frames",
+      "height": 250,
+      "nodes": [
+        {"id": "B", "x": 32, "y": 80, "w": 186, "h": 92, "tag": "B", "label": "construction only", "sub": "43.9% mAP@50 · mean of 3 seeds"},
+        {"id": "P", "x": 278, "y": 80, "w": 186, "h": 92, "tag": "P", "label": "public, plant off", "sub": "27.3% mAP@50 · plant frames held out"},
+        {"id": "S", "x": 524, "y": 80, "w": 186, "h": 92, "tag": "S", "label": "public, size of A", "sub": "30.2% mAP@50 · same training size"},
+        {"id": "A", "x": 770, "y": 80, "w": 186, "h": 92, "kind": "accent", "tag": "A", "label": "public + plant", "sub": "72.5% mAP@50 · 5 folds out-of-fold"}
+      ],
+      "arrows": [
+        {"from": "B", "to": "P", "from_side": "r", "to_side": "l", "label": "-16.6", "label_size": 11.5, "label_cls": "ink"},
+        {"from": "P", "to": "S", "from_side": "r", "to_side": "l", "label": "+2.9", "label_size": 11.5, "label_cls": "ink"},
+        {"from": "S", "to": "A", "from_side": "r", "to_side": "l", "label": "+42.3", "label_size": 11.5, "label_cls": "acc"}
+      ],
+      "notes": [
+        "Each step adds one thing: more public data costs 16.6 points, matching A's training size recovers 2.9, and plant imagery adds 42.3.",
+        "B, P and S are mean ± s.d. over three seeds; A is the pooled out-of-fold prediction of its five folds (70.0 to 94.0%)."
+      ]
+    },
+    {
+      "title": "the evaluation, one protocol",
+      "right": "paired differences, recording-level intervals",
+      "height": 260,
+      "nodes": [
+        {"id": "f", "x": 32, "y": 70, "w": 210, "h": 96, "tag": "test set", "label": "207 plant frames", "sub": "14 recordings, none of them in training"},
+        {"id": "s", "x": 282, "y": 70, "w": 210, "h": 96, "tag": "scoring", "label": "Shared classes", "sub": "helmet, vest, gloves, no_helmet, no_gloves · confidence 0.25 · IoU 0.5"},
+        {"id": "m", "x": 532, "y": 70, "w": 200, "h": 96, "tag": "metrics", "label": "P / R / mAP@50", "sub": "one matcher for every model, same frames"},
+        {"id": "c", "x": 772, "y": 70, "w": 164, "h": 96, "tag": "intervals", "label": "1,000 resamples", "sub": "of recordings, paired differences"}
+      ],
+      "arrows": [
+        {"from": "f", "to": "s", "from_side": "r", "to_side": "l"},
+        {"from": "s", "to": "m", "from_side": "r", "to_side": "l"},
+        {"from": "m", "to": "c", "from_side": "r", "to_side": "l"}
+      ],
+      "notes": [
+        "Resampling recordings rather than frames keeps frames from one camera together, so a single easy camera cannot carry the interval.",
+        "A's F1-optimal threshold is 0.35, above the 0.25 used for P/R, so the reported numbers do not favour the plant-trained model."
+      ]
+    }
+  ]
 }

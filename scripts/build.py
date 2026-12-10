@@ -6,7 +6,7 @@ Anatomy (one sheet per band, in the order a reviewer reads):
 Every number comes from readme.json, which is transcribed from the paper itself.
 A value that has not been measured is drawn as PENDING, never as a number.
 """
-import base64, html, io, json, re, shutil, subprocess, sys, tempfile
+import base64, html, io, json, math, re, shutil, subprocess, sys, tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -333,6 +333,61 @@ def footer(t, D):
     return "\n".join(o)
 
 
+# ---------------------------------------------------------------- diagrams
+def diagram(t, D):
+    """Draw one architecture diagram from the spec in readme.json["diagrams"]."""
+    G = D["diagram"]
+    nodes = {n["id"]: n for n in G["nodes"]}
+    rl, ac = t["rule"], t["accent"]
+    h = int(G.get("height", 320))
+    o = svg_open(t, h, "Diagram: " + G["title"])
+    o.append(T(PAD, 20, G["title"].upper(), 10.5, "faint", ls=2))
+    if G.get("right"):
+        o.append(T(W - PAD, 20, fit(G["right"], 11, 460, "m"), 11, "faint", anchor="end", ls=1))
+    for n in G["nodes"]:
+        x, y, w, bh = n["x"], n["y"], n["w"], n["h"]
+        kind = n.get("kind", "")
+        acc = kind == "accent"
+        stroke = ac if acc else rl
+        dash = ' stroke-dasharray="4 4"' if kind == "ghost" else ""
+        sw = 1.4 if acc else 1
+        o.append(f'<rect x="{x}" y="{y}" width="{w}" height="{bh}" rx="3" fill="none" stroke="{stroke}" stroke-width="{sw}"{dash}/>')
+        if n.get("tag"):
+            o.append(T(x + 12, y + 17, n["tag"].upper(), 9, "acc" if acc else "faint", ls=1.6))
+        ly = y + (31 if n.get("tag") else 24)
+        o.append(T(x + 12, ly, fit(n["label"], 13.5, w - 24, "s", True), 13.5, "ink", font="s", weight="700"))
+        for j, ln in enumerate(wrap(n.get("sub", ""), 10.5, w - 24, "m")[:3]):
+            o.append(T(x + 12, ly + 18 + j * 14, ln, 10.5, "soft"))
+    for a in G.get("arrows", []):
+        pn, qn = nodes[a["from"]], nodes[a["to"]]
+
+        def anc(n, side):
+            x, y, w, bh = n["x"], n["y"], n["w"], n["h"]
+            return {"r": (x + w, y + bh / 2), "l": (x, y + bh / 2),
+                    "t": (x + w / 2, y), "b": (x + w / 2, y + bh)}[side]
+
+        x1, y1 = anc(pn, a.get("from_side", "r"))
+        x2, y2 = anc(qn, a.get("to_side", "l"))
+        dash = ' stroke-dasharray="4 4"' if a.get("style") == "dashed" else ""
+        o.append(f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="{rl}"{dash}/>')
+        ang = math.atan2(y2 - y1, x2 - x1)
+        ln_, wd = 7.5, 3.4
+        bx, by = x2 - ln_ * math.cos(ang), y2 - ln_ * math.sin(ang)
+        px, py = -math.sin(ang) * wd, math.cos(ang) * wd
+        o.append(f'<path d="M{x2:.1f} {y2:.1f} L{bx + px:.1f} {by + py:.1f} L{bx - px:.1f} {by - py:.1f} Z" fill="{rl}"/>')
+        if a.get("label"):
+            o.append(T((x1 + x2) / 2, (y1 + y2) / 2 - 7, a["label"], a.get("label_size", 9.5),
+                       a.get("label_cls", "faint"), anchor="middle"))
+    notes = G.get("notes") or []
+    if notes:
+        ny = h - 12 - (len(notes) - 1) * 16
+        o.append(rule(t, PAD, ny - 20, W - PAD, 0.6))
+        for j, ln in enumerate(notes):
+            o.append(T(PAD, ny + j * 16, fit(ln, 11, W - 2 * PAD, "m"), 11, "faint"))
+    o.append("</svg>")
+    return "\n".join(o)
+
+
 # ---------------------------------------------------------------- assembly
 def pic(name, alt, ext="png"):
     return (f'<picture><source media="(prefers-color-scheme: dark)" srcset="docs/readme/dark/{name}.{ext}"/>'
@@ -368,6 +423,9 @@ def main():
               ("claim", lambda t: claim(t, D)),
               ("s02", lambda t: section(t, 2, "the method", "the-method")),
               ("method", lambda t: method(t, D)),
+              ("d0", lambda t: diagram(t, {"diagram": D["diagrams"][0]})),
+              ("d1", lambda t: diagram(t, {"diagram": D["diagrams"][1]})),
+              ("d2", lambda t: diagram(t, {"diagram": D["diagrams"][2]})),
               ("s03", lambda t: section(t, 3, "the result", "the-result")),
               ("result", lambda t: result(t, D)),
               ("s04", lambda t: section(t, 4, "the limits", "the-limits")),
@@ -383,6 +441,9 @@ def main():
     md = [f'<div align="center">\n\n{pic("header", D["title"])}\n\n</div>']
     md += [pic("s01", "01 the claim"), pic("claim", "The claim"),
            pic("s02", "02 the method"), pic("method", D["method"]["title"]),
+           pic("d0", D["diagrams"][0]["title"]),
+           pic("d1", D["diagrams"][1]["title"]),
+           pic("d2", D["diagrams"][2]["title"]),
            pic("s03", "03 the result"), pic("result", D["result"]["title"]),
            pic("s04", "04 the limits"), pic("limits", D["limits"]["title"]),
            pic("footer", "Status: " + D["footer"]["status"])]
