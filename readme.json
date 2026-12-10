@@ -1,0 +1,74 @@
+{
+  "kicker": "PAPER · IN PREPARATION",
+  "right": "I2CEAI'26 · MARRAKESH",
+  "title": "Beyond Human Vigilance: Domain-Adapted PPE Compliance Detection on CCTV at an Operating Chemical Plant",
+  "lede": "The cameras are already installed at every plant; the attention behind them is not. A YOLOv8n detector is fine-tuned on chemical-plant imagery, and the experiment asks whether a construction-benchmark detector transfers there at all.",
+  "rows": [
+    ["authors", "Amine Zeguendry · Yasser Dalali · Mohammed Taha Eladli"],
+    ["affiliation", "LAMIGEP, EMSI Marrakech · Cadi Ayyad University"],
+    ["site", "OCP Group phosphate-processing facilities"],
+    ["status", "methods and protocol written · measurement run pending"]
+  ],
+  "claim": {
+    "question": "Does a detector trained on the standard construction benchmark transfer to an operating chemical plant?",
+    "cells": [
+      ["baseline", "The public construction-benchmark detector, on its own validation split: 58.1 precision, 64.4 recall, 59.1 mAP@50."],
+      ["treatment", "The same architecture fine-tuned on a fused industrial corpus: three public sources, weighted site imagery, and a gas-mask class."],
+      ["metric", "Shared-class precision, recall and mAP@50 on held-out OCP frames and on an industrial proxy set, under one protocol."]
+    ],
+    "note": "The paper's framing: the contribution is domain coverage, not architecture. A size-matched control is listed as future work, because the fused corpus is also the larger one."
+  },
+  "method": {
+    "title": "the retrofit, three stages",
+    "stages": [
+      ["1", "Detect", "YOLOv8n reads frames from the CCTV cameras a site already runs"],
+      ["2", "Adapt", "fine-tune on the fused PPE corpus, ending with weighted site imagery"],
+      ["3", "Alert", "flag a violation and dispatch it to safety staff"]
+    ],
+    "decisive": 1,
+    "cells": [
+      ["data", "Roboflow PPE-Detection, SH17 capped at 1,500 train / 300 val / 300 test, gas masks (384 images), weighted OCP imagery"],
+      ["model", "YOLOv8n · 3.0M parameters · 8.1 GFLOPs · 6.3 MB weights · 640 × 640"],
+      ["classes", "one 10-class map with explicit no_helmet, no_gloves and no_goggle, plus gas mask"],
+      ["compute", "Colab GPU driven by a git loop; metrics come back on the colab-logs branch"]
+    ],
+    "note": "One constraint shapes the design: it has to retrofit onto installed cameras, so no new imaging hardware and a nano-scale detector."
+  },
+  "result": {
+    "title": "the central comparison",
+    "metric": "mAP@50 on held-out OCP imagery · higher is better",
+    "axis_max": "100",
+    "scale_max": 100,
+    "bars": [
+      {"label": "Generic", "sub": "construction benchmark, as published", "value": 59.1, "display": "59.1"},
+      {"label": "Adapted", "sub": "fine-tuned on the fused corpus", "value": null}
+    ],
+    "highlight": 1,
+    "matrix": {
+      "cols": ["P (%)", "R (%)", "MAP@50 (%)"],
+      "rows": [
+        ["Generic, own val.", "58.1", "64.4", "59.1"],
+        ["Generic, OCP", "PENDING", "PENDING", "PENDING"],
+        ["Adapted, OCP", "PENDING", "PENDING", "PENDING"]
+      ]
+    },
+    "note": "The 58.1 / 64.4 / 59.1 row is the Roboflow PPE benchmark's own published validation numbers, cited in the paper, not measured in this repo. Every other cell is a placeholder in the manuscript until the training rerun lands."
+  },
+  "limits": {
+    "title": "what this does not show yet",
+    "items": [
+      ["No measured result", "Every number in the results section of the manuscript is a placeholder waiting on the training rerun. This page gets numbers when the run produces them, not before."],
+      ["Comparison confounds", "The generic baseline trains on far less data than the fused corpus, so the comparison measures what deploying the public model yields, not the isolated effect of domain coverage."],
+      ["Small and distant objects", "Gloves and goggles are a few pixels wide in a wide CCTV view, and a nano-scale detector loses them well before it loses helmets or vests."],
+      ["Dust, rain and low light", "Plausibly worse than any figure this paper will report, and not measured at all."],
+      ["Gas masks are scarce", "The class is deliberately not oversampled, so its training incidence stays low relative to how much it matters in chemical processing."],
+      ["Site imagery stays private", "OCP frames cannot be released, so the qualitative side-by-side cannot appear in the public paper."]
+    ],
+    "status": "Done: fused dataset, annotated site corpus, frozen evaluation protocol. Pending: the rerun with the fixed SH17 remap and gas-mask class, per-class metrics, confusion matrix, T4 latency."
+  },
+  "footer": {
+    "status": "in preparation · results pending",
+    "note": "I2CEAI'26 · one paper, one pipeline",
+    "links": [["paper", "paper/main.tex"], ["pipeline", "run_experiment.py"], ["setup", "docs/setup.md"], ["plan", "content/chapter-plan.md"]]
+  }
+}
