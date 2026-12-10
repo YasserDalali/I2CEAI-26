@@ -1,3 +1,8 @@
+> **Superseded.** These are the numbers from the first PPE run, not the paper's final
+> ablation. For the figures the paper and the README use, see
+> [`paper/sections/04-results.tex`](../sections/04-results.tex). Kept as the record of
+> that earlier run.
+
 ## Comparison (THE important table)
 
 | Model | Eval set | P % | R % | mAP50 % |
