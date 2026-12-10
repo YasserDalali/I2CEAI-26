@@ -7,3 +7,14 @@ PPE-OCP/.venv/
 PPE-OCP/**/*.mp4
 PPE-OCP/**/*.MOV
 handoff-2026-07-20/
+data/
+colab-test/
+runs/
+results/
+.venv/
+.env
+*.pt
+*.weights
+*.pyc
+.colab_state.json
+_logs_push/
