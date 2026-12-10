@@ -1,9 +1,9 @@
-\documentclass[conference]{IEEEtran}
-\IEEEoverridecommandlockouts
-
-\usepackage{cite}
+\documentclass[runningheads]{llncs}
+%
+\usepackage[T1]{fontenc}
 \usepackage{amsmath,amssymb,amsfonts}
 \usepackage{graphicx}
+\usepackage{float}
 \usepackage{booktabs}
 \usepackage{textcomp}
 \usepackage{xcolor}
@@ -11,42 +11,48 @@
 \usetikzlibrary{arrows.meta,positioning,fit,calc,patterns}
 \usepackage{pgfplots}
 \pgfplotsset{compat=1.17}
+\usepgfplotslibrary{statistics}
 \usepackage[hidelinks]{hyperref}
+\renewcommand\UrlFont{\color{blue}\rmfamily}
+\urlstyle{rm}
+\raggedbottom
+% pinned [H] floats: tighter space above and below each one
+\setlength{\intextsep}{4pt plus 2pt minus 2pt}
+\setlength{\topmargin}{-24pt}
+\setlength{\headsep}{10pt}
+\addtolength{\textheight}{58pt}
+\setlength{\oddsidemargin}{20pt}
+\setlength{\evensidemargin}{20pt}
+\addtolength{\textwidth}{86pt}
+\setlength{\footskip}{20pt}
 
-% Draft-visible placeholder for metrics pending the training rerun
-\newcommand{\phX}{{\color{red}[X]}}
+
+% \ph{...}: placeholder for a number still to come (A at 1280 px, job6)
+\newcommand{\ph}[1]{\textcolor{red}{#1}}
 
 \begin{document}
-
-\title{Beyond Human Vigilance: Domain-Adapted PPE Compliance Detection on CCTV at an Operating Chemical Plant}
-
-\author{
-\IEEEauthorblockN{Amine Zeguendry}
-\IEEEauthorblockA{\textit{Cadi Ayyad University}\\
-\textit{LAMIGEP Research Laboratory, EMSI}\\
-Marrakech, Morocco}
-\and
-\IEEEauthorblockN{Yasser Dalali}
-\IEEEauthorblockA{\textit{LAMIGEP Research Laboratory, EMSI}\\
-Marrakech, Morocco\\
-yasser.dalali@emsi-edu.ma}
-\and
-\IEEEauthorblockN{Mohammed Taha Eladli}
-\IEEEauthorblockA{\textit{LAMIGEP Research Laboratory, EMSI}\\
-Marrakech, Morocco\\
-taha.eladi@emsi-edu.ma}
-}
-
+%
+\title{Site-Specific Fine-Tuning of a Lightweight Detector for PPE Detection at a Phosphate Chemical Plant: A Controlled Evaluation}
+%
+\titlerunning{Site-Specific Fine-Tuning for PPE Detection at a Chemical Plant}
+%
+\author{Yasser Dalali \and
+Amine Zeguendry \and
+Mohammed Taha Eladli}
+%
+\authorrunning{Y. Dalali et al.}
+%
+\institute{LAMIGEP Research Laboratory, EMSI, Marrakech, Morocco\\
+\email{yasser.dalali@emsi-edu.ma, a.zeguendry@emsi.ma, mohamedtaha.eladli@emsi-edu.ma}}
+%
 \maketitle
-
+%
 \begin{abstract}
 \input{sections/00-abstract}
+
+\keywords{PPE detection \and YOLOv8 \and supervised fine-tuning \and chemical industry \and HSE \and controlled evaluation \and data leakage}
 \end{abstract}
-
-\begin{IEEEkeywords}
-PPE compliance, YOLOv8, domain adaptation, chemical industry, vigilance decrement, CCTV retrofitting
-\end{IEEEkeywords}
-
+%
 \input{sections/01-introduction}
 \input{sections/02-related-work}
 \input{sections/03-methods}
@@ -54,7 +60,7 @@ PPE compliance, YOLOv8, domain adaptation, chemical industry, vigilance decremen
 \input{sections/05-discussion}
 \input{sections/06-conclusion}
 
-\bibliographystyle{IEEEtran}
+\bibliographystyle{splncs04}
 \bibliography{references}
 
 \end{document}

@@ -1,133 +1,119 @@
-\section{Results and Analysis}\label{sec:results}
+\section{Results}\label{sec:results}
 
-% NOTE: All measured values in this section are \phX placeholders pending the
-% training rerun (fixed SH17 remap + gas-mask class). Drop numbers in from the
-% rerun log; do not reuse figures from the earlier fusion run.
+All 14 runs completed the full 50 epochs on one T4, taking about 5\,min per B run, 32\,min per P run and 40\,min per S or A run.
 
-The central result of this section is the generic-versus-adapted comparison of Section~\ref{sec:results-comparison}: identical evaluation imagery, one detector trained only on the public construction benchmark, one adapted for industrial and chemical conditions. The section then reports the adapted detector's aggregate and per-class behavior (\phX\% precision, \phX\% recall, \phX\% mAP@50 at \phX~ms per frame on a Tesla T4-class GPU), error structure, and runtime feasibility.
+\textbf{Plant frames (Table~\ref{tab:main}, Fig.~\ref{fig:bars}).} The construction-only benchmark B reaches 43.9\,$\pm$\,1.0\% mAP@50 on its five classes (seeds: 45.0, 43.7 and 43.1\%). More public data (P$-$B) lowers mAP@50 by 16.6 points, training-set size alone (S$-$P) adds 2.9, and plant frames at equal size (A$-$S) add 42.3 (95\% CI [37.8, 47.2]). A$-$S is positive in all 1{,}000 resamples and in every fold (+35.1 to +59.9 points). Per fold, A ranges from 70.0 to 94.0\%; the two folds without gloves score highest, because no model detects gloves, which also puts A's pooled score (72.5\%) below its per-fold mean (79.9\%).
 
-\subsection{Generic vs.\ Industrial-Adapted Model}\label{sec:results-comparison}
+\textbf{Where the gain comes from (Table~\ref{tab:perclass}).} Every model finds persons (95 to 97\%). The gain is in vests, boots and helmets. The plant's ``vest'' is a dark work jacket with reflective bands, and no public model recognizes it as a vest (B 0.5\%, S 0.0\%, A 96.4\%; Fig.~\ref{fig:examples}). Leaving vests out, A$-$S is still 28.8 points and A$-$B 11.7, mostly from boots. Adding public industrial images makes helmets and boots harder to find at the plant: from B to P, helmets drop from 81.3 to 30.1\% and boots from 42.8 to 10.6\%. SH17 supplies 1{,}500 of P's 1{,}970 training images, and its PPE is mostly photographed large and close up, whereas plant PPE is small and seen from a distance. Neither public model detects gas masks, and A reaches 23.4\%. No model detects gloves or goggles (A: 0.0 and 0.1\%). Both are small at plant camera distances, often occluded, and rare (31 and 32 boxes in a few recordings).
 
-Table~\ref{tab:comparison} holds the central experiment. The generic baseline is competitive on the construction imagery it was built for (58.1\% precision, 64.4\% recall, 59.1\% mAP@50 on its own validation split \cite{roboflowppe}), so the comparison asks what survives contact with an operating chemical plant. Both models are evaluated under the protocol of Section~\ref{sec:methods-comparison} on the held-out OCP site set and on the industrial proxy set. Figure~\ref{fig:comparison} plots the headline OCP comparison.
+\textbf{Threshold (Fig.~\ref{fig:pr}a).} On the common classes, the F1-optimal confidence threshold on plant frames is 0.35 for A (F1 85.6\%), 0.28 for B (54.1\%), 0.43 for P and 0.33 for S. The 0.25 we use for P/R is below every model's optimum and closest to B's, so it does not favor A.
 
-\begin{table}[t]
-\caption{Central experiment: generic construction-benchmark detector vs.\ industrial-adapted model. Shared-class metrics per the protocol of Section~\ref{sec:methods-comparison}; cross-domain values pending the evaluation rerun.}
-\label{tab:comparison}
+\textbf{Speed.} We measured speed offline on a Tesla T4 (Google Colab) at batch size 1, over 200 plant frames ($1920\times1080$) after 10 warm-up frames. One A model needs 11.7\,ms per frame (2.0\,ms pre-processing, 8.5\,ms inference, 1.2\,ms NMS), excluding video decoding, network transfer and alert handling; we did not measure end-to-end multi-camera throughput.
+
+\begin{table}[H]
+\caption{Plant frames (207 frames, 14 recordings), mAP@50 in \%. B, P, S: mean $\pm$ s.d.\ over three seeds. A: one value from the pooled out-of-fold predictions of its five fold models (70.0 to 94.0\% per fold). 95\% CIs come from 1{,}000 bootstrap resamples of recordings, and differences are paired. P/R at confidence 0.25. Empty cells: B was not trained on goggles and gas masks.}
+\label{tab:main}
 \centering
-\footnotesize
-\setlength{\tabcolsep}{4pt}
-\begin{tabular}{llccc}
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccccc}
 \toprule
-Model & Evaluation set & P (\%) & R (\%) & mAP@50 (\%) \\
+& \multicolumn{2}{c}{Common classes (5)} & \multicolumn{2}{c}{All classes (7)} & & \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}
+Model & mAP@50 & 95\% CI & mAP@50 & 95\% CI & P (\%) & R (\%) \\
 \midrule
-Generic \cite{roboflowppe} & Own val.\ (construction) & 58.1 & 64.4 & 59.1 \\
-Generic \cite{roboflowppe} & Industrial proxy & \phX & \phX & \phX \\
-Generic \cite{roboflowppe} & OCP site imagery & \phX & \phX & \phX \\
-\addlinespace
-Adapted (ours) & Fused validation & \phX & \phX & \phX \\
-Adapted (ours) & Industrial proxy & \phX & \phX & \phX \\
-Adapted (ours) & OCP site imagery & \phX & \phX & \phX \\
+B (construction only) & 43.9 $\pm$ 1.0 & [41.0, 47.0] & -- & -- & 59.2 & 48.9 \\
+P (public, OCP off) & 27.3 $\pm$ 1.3 & [22.8, 31.7] & 19.5 $\pm$ 1.0 & [16.4, 22.6] & 39.3 & 34.3 \\
+S (public, size of A) & 30.2 $\pm$ 0.8 & [23.7, 35.9] & 21.8 $\pm$ 0.6 & [17.5, 25.8] & 43.7 & 36.8 \\
+A (public + plant) & \textbf{72.5} & [68.7, 75.1] & \textbf{55.1} & [52.5, 58.1] & 84.5 & 83.6 \\
+\midrule
+P $-$ B: more public data & $-$16.6 & [$-$21.8, $-$11.7] & -- & -- & & \\
+S $-$ P: size alone & +2.9 & [0.6, 5.0] & +2.2 & [0.7, 3.8] & & \\
+A $-$ S: plant imagery alone & +42.3 & [37.8, 47.2] & +33.4 & [29.5, 37.4] & & \\
+A $-$ B: total & +28.6 & [25.5, 30.5] & -- & -- & & \\
 \bottomrule
 \end{tabular}
 \end{table}
 
-\begin{figure}[t]
+\begin{figure}[H]
 \centering
-% TODO: replace the provisional bar heights with measured values from the
-% comparison rerun (OCP rows of Table tab:comparison); the red [X] labels
-% mark every value as a placeholder until then.
-\begin{tikzpicture}
-\begin{axis}[
-  width=\columnwidth, height=3.8cm,
-  ybar, bar width=9pt,
-  ymin=0, ymax=100,
-  ylabel={\footnotesize \%},
-  symbolic x coords={Precision, Recall, mAP@50},
-  xtick=data,
-  tick label style={font=\footnotesize},
-  ymajorgrids, major grid style={gray!25},
-  axis line style={gray!60},
-  legend style={font=\footnotesize, draw=none, fill=none, at={(0.5,1.02)}, anchor=south, legend columns=-1},
-  nodes near coords={{\color{red}[X]}},
-  every node near coord/.append style={font=\scriptsize}
-]
-\addplot[fill=gray!40, draw=gray!70] coordinates {(Precision,40) (Recall,45) (mAP@50,38)};
-\addplot[pattern=north east lines, pattern color=gray!90, draw=gray!70] coordinates {(Precision,72) (Recall,64) (mAP@50,68)};
-\legend{Generic (Roboflow-only)\,, Adapted (ours)}
-\end{axis}
-\end{tikzpicture}
-\caption{Central comparison on held-out OCP chemical-plant imagery (scaffold). Bar heights are provisional and every value is pending the evaluation rerun (marked [X]); the figure is populated from the OCP rows of Table~\ref{tab:comparison}.}
-\label{fig:comparison}
+\IfFileExists{figures/ablation_bars.tex}{\input{figures/ablation_bars.tex}}{%
+\fbox{\parbox[c][4.2cm][c]{0.9\columnwidth}{\centering\scriptsize\textcolor{red}{[Figure placeholder: ablation\_bars.tex from results/revision/final, generated with the real values]}}}}
+\caption{mAP@50 of the four models on each test set, for the classes all four were trained on (person, helmet, vest, gloves, boots). On plant frames all models are scored on the same 207 frames and error bars are 95\% CIs from the recording bootstrap; on the other sets they show mean $\pm$ s.d.\ over runs. Values match Tables~\ref{tab:main} and~\ref{tab:other}.}
+\label{fig:bars}
 \end{figure}
 
-Beyond aggregate metrics, Figure~\ref{fig:ocp-compare} compares the two models qualitatively on identical OCP frames under the dust, oblique camera angles, and site uniforms that motivated the adaptation; publication of the underlying site frames is subject to imagery clearance.
-
-\begin{figure}[t]
+\begin{table}[H]
 \centering
-\fbox{\parbox[c][2.4cm][c]{0.9\columnwidth}{\centering Placeholder: side-by-side detections,\\generic vs.\ industrial-adapted model,\\on identical OCP site imagery.}}
-\caption{Generic vs.\ industrial-adapted model on identical site imagery. TODO: replace placeholder once cleared site frames are available for publication.}
-\label{fig:ocp-compare}
-\end{figure}
-
-\subsection{Training Performance}\label{sec:results-training}
-
-\begin{figure}[t]
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\begin{minipage}[t]{0.47\columnwidth}
 \centering
-% TODO: regenerate from rerun (fixed SH17 remap + gas-mask class); current file is from the superseded fusion run
-\includegraphics[width=\columnwidth]{figures/dashboard.png}
-\caption{Training dashboard for the fused-dataset run: box, classification, and DFL loss curves (train and validation) with precision, recall, mAP@50, and mAP@50--95 per epoch.}
-\label{fig:dashboard}
-\end{figure}
-
-Figure~\ref{fig:dashboard} summarizes the \phX-epoch training run. Box, classification, and distribution focal (DFL) losses decline from \phX, \phX, and \phX to \phX, \phX, and \phX, with validation losses tracking training throughout; precision and recall stabilize after approximately \phX epochs at \phX\% and \phX\%, and the final model attains \phX\% mAP@50 and \phX\% mAP@50--95. All headline values come from the best checkpoint (\texttt{best.pt}); unless noted otherwise, metrics use the \phX split of the fused dataset, consistently across Table~\ref{tab:perclass} and Section~\ref{sec:results-errors}.
-% TODO: decide val split vs. held-out test split for headline tables (structure.md open item); a held-out test set is the stronger claim.
-
-\subsection{Detection Performance by Class}\label{sec:results-perclass}
-
-Table~\ref{tab:perclass} breaks performance down by class. The fused dataset inherits uneven per-class support from its sources \cite{roboflowppe,ahmad2024sh17,roboflowgasmasks}: person, helmet, and vest dominate, while negative-state classes and gas mask have far fewer validation instances; low-support rows should be read alongside the caveats of Section~\ref{sec:results-errors}.
-
-\begin{table}[t]
-\caption{Per-class detection performance on the validation split. All values pending training rerun.}
+\caption{Public test sets, mAP@50 (\%), mean $\pm$ s.d. Held-out: SH17 + gas-mask test images, whose sources are in training.}
+\label{tab:other}
+\begin{tabular}{lcccc}
+\toprule
+& \multicolumn{2}{c}{Public (401)} & Constr. & Held-out \\
+Model & common & all & (47) & (354), all \\
+\midrule
+B & 22.2$\pm$0.4 & -- & \textbf{59.6}$\pm$1.5 & -- \\
+P & \textbf{63.4}$\pm$0.8 & \textbf{69.3}$\pm$0.6 & 52.8$\pm$0.2 & 70.9$\pm$0.7 \\
+S & 63.3$\pm$0.5 & 68.9$\pm$0.5 & 51.2$\pm$1.0 & \textbf{71.4}$\pm$0.8 \\
+A & 62.3$\pm$1.2 & 68.2$\pm$0.9 & 51.9$\pm$1.8 & 69.8$\pm$0.7 \\
+\bottomrule
+\end{tabular}
+\end{minipage}\hfill
+\begin{minipage}[t]{0.5\columnwidth}
+\centering
+\caption{Plant frames per class: AP@50 (\%), and A's P/R at 0.25. n/a: not in B's training data.}
 \label{tab:perclass}
-\centering
-\begin{tabular}{lccc}
+\begin{tabular}{lcccccc}
 \toprule
-Class & Precision (\%) & Recall (\%) & mAP@50 (\%) \\
+Class & Boxes & B & S & A & P$_A$ & R$_A$ \\
 \midrule
-Person      & \phX & \phX & \phX \\
-helmet      & \phX & \phX & \phX \\
-no\_helmet  & \phX & \phX & \phX \\
-vest        & \phX & \phX & \phX \\
-gloves      & \phX & \phX & \phX \\
-no\_gloves  & \phX & \phX & \phX \\
-goggles     & \phX & \phX & \phX \\
-no\_goggle  & \phX & \phX & \phX \\
-boots       & \phX & \phX & \phX \\
-gas mask    & \phX & \phX & \phX \\
-\midrule
-\textbf{All classes} & \phX & \phX & \phX \\
+Person   & 212 & 95.0 & 95.2 & 96.6 & 94.9 & 95.8 \\
+helmet   & 169 & 81.3 & 39.3 & 88.4 & 82.9 & 83.4 \\
+vest     & 185 & 0.5  & 0.0  & 96.4 & 86.9 & 96.8 \\
+gloves   & 31  & 0.0  & 0.3  & 0.0  & 0.0  & 0.0 \\
+boots    & 319 & 42.8 & 16.2 & 81.0 & 80.2 & 76.2 \\
+goggles  & 32  & n/a  & 0.0  & 0.1  & 0.0  & 0.0 \\
+gas mask & 59  & n/a  & 1.4  & 23.4 & 33.3 & 18.6 \\
 \bottomrule
 \end{tabular}
+\end{minipage}
 \end{table}
 
-\subsection{Error Analysis}\label{sec:results-errors}
+\textbf{Public test sets (Table~\ref{tab:other}).} Each model does best on the kind of image it was trained on: B on construction images, P and S on public images, and A on plant frames. Plant frames cost A about one point on the public test set (62.3\,$\pm$\,1.2 vs.\ 63.3\,$\pm$\,0.5\% for S). B, which never saw SH17 or gas-mask images, scores 14.3\% on the common classes of the held-out images and 22.2\% on the public test set.
 
-Confusion concentrates among visually similar class pairs (Fig.~\ref{fig:confusion}). The equipment/absence pairs (helmet vs.\ no\_helmet, goggles vs.\ no\_goggle) are separated by fine-grained head-region cues that degrade with distance and partial occlusion; \phX\% of no\_helmet errors fall into this pattern. Dark headwear and hoods account for a further \phX\% of helmet-related confusions, and gloves at long range are confused with bare hands in \phX\% of cases.
-
-\begin{figure}[t]
+\begin{figure}[H]
 \centering
-% TODO: replace with the normalized confusion matrix exported from the rerun
-% (Ultralytics confusion_matrix_normalized.png), cropped to the ten fused classes.
-\fbox{\parbox[c][2.6cm][c]{0.9\columnwidth}{\centering Placeholder: normalized confusion matrix\\of the adapted detector on the fused validation split\\(from the training rerun).}}
-\caption{Normalized confusion matrix of the adapted detector (placeholder pending the training rerun).}
-\label{fig:confusion}
+\includegraphics[width=0.56\linewidth]{figures/ocp_examples.jpg}\\[-1pt]
+\makebox[0.56\linewidth]{\scriptsize\makebox[0.13\linewidth]{(a)}\hfill\makebox[0.13\linewidth]{(b)}\hfill\makebox[0.13\linewidth]{(c)}\hfill\makebox[0.13\linewidth]{(d)}}
+\caption{Four held-out plant frames from different recordings, picked by hand among frames where A finds more objects than B (illustration, not evidence). Top: A's fold model, which never saw the recording; bottom: B, seed 0. Confidence $\geq$\,0.25; absence classes not drawn (no plant absence labels). (a) A finds the worker, helmet, work jacket, gas mask and both boots; B misses the jacket and gas mask and reads a pipe as gloves. (b) The worker carries the helmet and wears a gas mask; A detects the carried helmet as an item, which does not establish compliance. (c) A second worker in a dark blue coat, seen from a distance and from above: A finds him, his helmet, coat and boots; B finds him and the helmet. (d) Near a stairway, B finds the worker and helmet; A also finds the jacket and boots.}
+\label{fig:examples}
 \end{figure}
 
-Class support shapes these figures: helmet holds \phX validation instances against \phX for no\_helmet, and the same asymmetry applies to the other equipment/absence pairs. Boots, no\_goggle, and gas mask each fall below \phX instances, so their metrics are indicative rather than conclusive. How much of the error structure stems from multi-source fusion, nano-scale capacity, or support imbalance is a question the rerun's per-class numbers will settle.
-% TODO: after rerun, decide framing per [OPEN: results_posture] in chapter-plan.md (own weak classes openly vs. relax the caveats).
+\begin{figure}[H]
+\centering
+\begin{minipage}[b]{0.33\columnwidth}
+\centering
+\includegraphics[width=1.7in]{figures/pr_curves.pdf}\\[1pt]
+{\scriptsize (a)}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.33\columnwidth}
+\centering
+\includegraphics[width=1.7in]{figures/confusion_matrix.pdf}\\[1pt]
+{\scriptsize (b) 640 px, all 207 frames}
+\end{minipage}\hfill
+\begin{minipage}[b]{0.33\columnwidth}
+\centering
+\IfFileExists{figures/confusion_matrix_1280.pdf}{\includegraphics[width=1.7in]{figures/confusion_matrix_1280.pdf}}{\fbox{\parbox[c][1.6in][c]{1.6in}{\centering\scriptsize\textcolor{red}{[Placeholder: A$_{1280}$ confusion matrix, folds 0 and 1; job6 pending]}}}}\\[1pt]
+{\scriptsize (c) 1280 px, folds 0 and 1}
+\end{minipage}
+\caption{Plant frames. (a) Precision against recall on the common classes for confidence thresholds from 0.05 to 0.95 (B, P, S: seed 0); dots mark each model's F1-optimal point. (b) Confusion matrix of A at 640 pixels, all 207 frames pooled out-of-fold, confidence 0.25, IoU 0.5: rows true class, columns predicted class; last column missed objects, last row detections matching no object; shading is the share of each row. (c) The same for A$_{1280}$ on the 85 frames of folds 0 and 1; same-frame numbers at 640 are in the text.}
+\label{fig:pr}
+\end{figure}
 
-\subsection{Runtime and Deployment Feasibility}\label{sec:results-runtime}
+\textbf{Error analysis (Fig.~\ref{fig:pr}b).} Most of A's errors are missed objects. Of 1{,}007 plant objects, 76.4\% are found, 21.6\% are missed and 2.0\% get the wrong class, mainly boots read as helmets (8 cases). A finds 95.7\% of vests, 81.7\% of helmets and 76.2\% of boots, but only 18.6\% of gas masks and no gloves or goggles. These three are the smallest objects. In the 640-pixel model input, the median plant goggle is 11 pixels across (57 in public training images), a gas mask 23 (170, mostly face close-ups) and a glove 12 (34). Plant helmets and boots are also small (23 and 18 pixels), but A has many plant examples of them. A sees most gas masks but with low confidence: 41 of 59 have a matching box at some confidence, and 11 above 0.25. Its goggle boxes are poorly placed, and gloves are not detected at all. Over the 207 frames, 153 detections match no object, most of them boots (60). Plant frames have no absence labels, so we cannot assess the absence classes here.
 
-Single-frame latency on a Tesla T4-class GPU is \phX~ms end to end: \phX~ms preprocessing, \phX~ms inference, and \phX~ms postprocessing at $640\times640$ resolution. At an analysis rate of \phX frames per second per camera, one GPU of this class sustains approximately \phX concurrent camera feeds, before any batching across streams.
-
-The model is small (3.0M parameters, 8.1 GFLOPs, a 6.3~MB weight file \cite{ultralytics2023}), in line with edge-oriented PPE deployments \cite{edgeyolo2024}, so the detection workload for a multi-camera installation concentrates on one commodity GPU server on the existing network, with no per-camera hardware.
+\textbf{Higher input resolution (Fig.~\ref{fig:pr}c).} On folds 0 and 1 (85 frames, 5 recordings), A$_{1280}$ reaches 59.7\% mAP@50 on all classes against 55.6\% for A at 640 pixels on the same frames (common classes 74.2 vs.\ 72.6\%; per fold +4.9 and +1.4 points). Helmets (AP 90.5 to 94.2\%), boots (76.4 to 82.0\%), goggles (0.1 to 16.6\%, below confidence 0.25) and gas masks (26.0 to 30.0\%; 5 of 18 found, against 3) gain, and unmatched detections fall from 65 to 56. Gloves stay undetected (0 of 28) although their size doubles: with 9 to 25 glove boxes per fold, plant examples, not pixels, limit them. A$_{1280}$ needs 19.7\,ms per frame on the T4, 1.7 times the 640 model.

@@ -1,123 +1,147 @@
 \section{Materials and Methods}
 \label{sec:methods}
 
-\subsection{System Overview}
-\label{sec:methods-overview}
+We remap four sources into one class list and split them, plant frames by recording (Fig.~\ref{fig:pipeline}). Four training sets, each changing one factor, are trained with one recipe and scored by the same evaluation code.
 
-The system is the three-stage pipeline of Fig.~\ref{fig:pipeline}: a pretrained YOLOv8 detector (stage 1) is fine-tuned on a composite, domain-adapted PPE dataset ending with self-annotated OCP imagery (stage 2); flagged violations are dispatched to safety personnel (stage 3).
 
-The design is shaped by one constraint: the pipeline must retrofit onto installed CCTV cameras, which rules out new imaging hardware and favors a small detector (Section~\ref{sec:methods-training}). Within this design, stage 2 carries the paper's scientific question, whether generic benchmark training transfers to an operating plant at all; the protocol of Section~\ref{sec:methods-comparison} answers it.
+\textbf{Plant data.} We recorded the plant data on 16 July 2026 in the phosphoric-acid treatment unit of the Maroc Chimie complex (OCP Group, Safi), with a smartphone mounted at fixed positions in several locations and at several viewing angles, under varying light. The phone stands in for fixed surveillance cameras. There are 14 recordings: 12 videos taken between 16:35 and 16:48, and two short clips. We sampled frames across each recording and removed near-duplicates, which gave 207 frames at $1920\times1080$, annotated in Roboflow with seven classes (Table~\ref{tab:data}). The people in view are the authors, wearing site PPE. Plant frames have no absence (negative) labels, so the plant evaluation measures PPE detection and cannot measure violation detection. We use only original frames, without Roboflow augmentations, so no altered copy of a training frame can reach the test set. The 14 recordings form five folds of 40 to 43 frames (largest recording to the lightest fold; Table~\ref{tab:data}).
 
-\begin{figure}[t]
+\textbf{Public data and class map.} Roboflow PPE-Detection \cite{roboflowppe} (308 construction images), SH17 \cite{ahmad2024sh17} (about 8{,}000 industrial images) and Roboflow gas masks \cite{roboflowgasmasks} (361 images) are remapped by class name into nine classes: Person, helmet, vest, gloves, boots, goggles, no\_helmet, no\_gloves and gas mask. no\_helmet and no\_gloves come only from Roboflow PPE-Detection, and SH17's body-part classes are dropped. Remapping by name rather than by numeric ID is necessary, since a naive merge had discarded about 43\% of training images as corrupt. Public sources are split 70/15/15 with a fixed seed, by original picture, so the 6 construction and 10 gas-mask pictures that were uploaded twice stay on one side. SH17 is subsampled at random with a fixed seed, with 600 further training images reserved for model S (Table~\ref{tab:data}). In every run, no validation or test image is byte-identical to a training image, and a run stops if a plant recording appears on both sides.
+
+\begin{figure}[H]
 \centering
-\resizebox{\columnwidth}{!}{%
+\resizebox{0.77\columnwidth}{!}{%
 \begin{tikzpicture}[
   font=\footnotesize\sffamily,
   >=Latex,
-  box/.style={
-    draw,
-    rounded corners=1.5pt,
-    align=center,
-    inner sep=3pt,
-    minimum height=1.35cm,
-    minimum width=2.35cm,
-    line width=0.6pt
-  },
-  stage/.style={box, fill=gray!12},
-  arrow/.style={->, thick, shorten >=1pt, shorten <=1pt}
-]
-  \node[stage] (s1) {%
-    \textbf{(1) Detect}\\[1pt]
-    YOLOv8n\\[-1pt]
-    {\scriptsize on CCTV frames}};
-  \node[stage, right=0.55cm of s1] (s2) {%
-    \textbf{(2) Adapt}\\[1pt]
-    Domain fine-tuning\\[-1pt]
-    {\scriptsize fused PPE dataset}};
-  \node[stage, right=0.55cm of s2] (s3) {%
-    \textbf{(3) Alert}\\[1pt]
-    Dispatch to HSE\\[-1pt]
-    {\scriptsize existing infra}};
-  \draw[arrow] (s1) -- (s2);
-  \draw[arrow] (s2) -- (s3);
-\end{tikzpicture}%
-}
-\caption{The three-stage pipeline: a pretrained YOLOv8 base (1) is fine-tuned on the composite domain-adapted dataset (2); flagged violations are dispatched over existing infrastructure (3).}
-\label{fig:pipeline}
-\end{figure}
-
-\subsection{Dataset Construction}
-\label{sec:methods-dataset}
-
-No single public corpus covers the class mix of a chemical-processing site, so the training set fuses three public sources and one site-specific corpus under a single class map (Fig.~\ref{fig:datasets}). Roboflow PPE-Detection \cite{roboflowppe} contributes a helmet- and vest-centred detection benchmark typical of construction imagery. SH17 \cite{ahmad2024sh17} contributes 17 classes of PPE items and human body parts across varied industrial scenes. The Roboflow gas masks corpus \cite{roboflowgasmasks} (384 images) supplies instances of the gas-mask class that construction-skewed benchmarks barely cover.
-All sources are merged into a unified ten-class map: Person, helmet, vest, gloves, boots, goggles, no\_helmet, no\_gloves, no\_goggle, and gas mask. The explicit negative classes (no\_helmet, no\_gloves, no\_goggle) let the detector localize the \emph{absence} of an item directly instead of inferring it from a missing detection.
-
-\begin{figure}[t]
-\centering
-\resizebox{\columnwidth}{!}{%
-\begin{tikzpicture}[
-  font=\footnotesize\sffamily,
-  >=Latex,
-  box/.style={
-    draw,
-    rounded corners=1.5pt,
-    align=center,
-    inner sep=3pt,
-    minimum height=0.9cm,
-    minimum width=3.4cm,
-    line width=0.6pt
-  },
-  src/.style={box, fill=gray!12},
-  proc/.style={box, fill=gray!25, minimum height=1.35cm, minimum width=2.7cm},
+  box/.style={draw, rounded corners=1.5pt, align=center, inner sep=3pt, line width=0.6pt},
+  src/.style={box, fill=gray!12, minimum height=0.85cm, minimum width=3.1cm},
+  stage/.style={box, fill=gray!12, minimum height=1.6cm, minimum width=2.6cm},
+  ckptbox/.style={box, fill=gray!25, minimum height=1.6cm, minimum width=1.6cm},
+  branch/.style={box, fill=gray!12, minimum height=1.9cm, text width=4.7cm},
+  proposed/.style={box, dashed, fill=white, minimum height=1.9cm, text width=4.7cm},
   arrow/.style={->, thick, shorten >=1pt, shorten <=1pt},
   note/.style={font=\scriptsize\sffamily, fill=white, inner sep=1pt}
 ]
-  \node[src] (d1) {Roboflow PPE-Detection\\[-1pt]{\scriptsize public $\cdot$ helmets, vests}};
-  \node[src, below=0.3cm of d1] (d2) {SH17\\[-1pt]{\scriptsize public $\cdot$ 17 industrial classes}};
-  \node[src, below=0.3cm of d2] (d3) {Roboflow gas masks\\[-1pt]{\scriptsize public $\cdot$ 384 images}};
-  \node[src, below=0.3cm of d3] (d4) {OCP site cameras\\[-1pt]{\scriptsize self-annotated}};
+  \node[src] (d1) {Roboflow PPE-Detection\\[-1pt]{\scriptsize public $\cdot$ 308 construction images}};
+  \node[src, below=0.25cm of d1] (d2) {SH17\\[-1pt]{\scriptsize public $\cdot$ 17 industrial classes}};
+  \node[src, below=0.25cm of d2] (d3) {Roboflow gas masks\\[-1pt]{\scriptsize public $\cdot$ 361 images}};
+  \node[src, below=0.25cm of d3] (d4) {OCP plant recordings\\[-1pt]{\scriptsize 207 frames, 14 recordings}};
 
   \coordinate (mid) at ($(d2.east)!0.5!(d3.east)$);
-  \node[proc, right=1.9cm of mid] (fuse) {\textbf{Fusion}\\[1pt]explicit class-ID remap\\[-1pt]{\scriptsize unified 10-class map}};
-  \node[proc, right=0.8cm of fuse] (model) {\textbf{YOLOv8n}\\[1pt]fine-tuning\\[-1pt]{\scriptsize $640\times640$ $\rightarrow$ \texttt{best.pt}}};
+  \node[stage, right=1.7cm of mid] (split) {%
+    \textbf{Pool + split}\\[1pt]
+    9 classes, remapped by name\\[-1pt]
+    {\scriptsize public: 70/15/15 by picture,}\\[-2pt]
+    {\scriptsize OCP: 5 folds by recording}};
+  \node[stage, right=0.45cm of split] (train) {%
+    \textbf{YOLOv8n fine-tune}\\[1pt]
+    B, P, S, A (Table~\ref{tab:models})\\[-1pt]
+    {\scriptsize one recipe: $640$, batch 16,}\\[-2pt]
+    {\scriptsize 50 epochs}};
+  \node[ckptbox, right=0.45cm of train] (ckpt) {%
+    \textbf{final}\\[-1pt]
+    \textbf{weights}\\[-1pt]
+    {\scriptsize epoch 50}};
 
-  \draw[arrow] (d1.east) -- node[note, pos=0.45, above, sloped] {ID remap} ($(fuse.west)+(0,0.45)$);
-  \draw[arrow] (d2.east) -- node[note, pos=0.45, above, sloped] {ID remap, capped} ($(fuse.west)+(0,0.15)$);
-  \draw[arrow] (d3.east) -- node[note, pos=0.45, below, sloped] {ID remap} ($(fuse.west)+(0,-0.15)$);
-  \draw[arrow] (d4.east) -- node[note, pos=0.45, below, sloped] {sampling weight $\uparrow$} ($(fuse.west)+(0,-0.45)$);
-  \draw[arrow] (fuse) -- (model);
+  \draw[arrow] (d1.east) -- node[note, pos=0.45, above, sloped] {remap} ($(split.west)+(0,0.55)$);
+  \draw[arrow] (d2.east) -- node[note, pos=0.45, above, sloped] {remap, capped} ($(split.west)+(0,0.2)$);
+  \draw[arrow] (d3.east) -- node[note, pos=0.45, below, sloped] {remap} ($(split.west)+(0,-0.2)$);
+  \draw[arrow] (d4.east) -- node[note, pos=0.45, below, sloped] {$\times$3, train only} ($(split.west)+(0,-0.55)$);
+  \draw[arrow] (split) -- (train);
+  \draw[arrow] (train) -- (ckpt);
+
+  \coordinate (topmidR) at ($(train.south)!0.5!(ckpt.south)$);
+  \node[branch, below=2.1cm of topmidR] (eval) {%
+    \textbf{Evaluation} (Section~\ref{sec:results})\\[1pt]
+    held-out OCP recordings + public test sets\\[-1pt]
+    {\scriptsize $\rightarrow$ mAP, P/R at 0.25, 95\% CI over recordings}};
+  \node[proposed, right=0.4cm of eval] (deploy) {%
+    \textbf{Deployment} {\scriptsize (proposed, not evaluated)}\\[1pt]
+    camera stream $\rightarrow$ detector + ByteTrack\\[-1pt]
+    {\scriptsize alert after 5 frames $\rightarrow$ safety staff review}};
+
+  \draw[arrow] (ckpt.south) -- ++(0,-0.5) coordinate (fork) -| (eval.north);
+  \draw[arrow, dashed] (fork) -| (deploy.north);
 \end{tikzpicture}%
 }
-\caption{Dataset composition (stage 2 of Fig.~\ref{fig:pipeline}): four sources merged under a unified ten-class map with explicit label-ID remapping; SH17 is capped across all three splits (1,500 train, 300 validation, 300 test) to bound both fine-tuning and per-epoch validation cost, and only the OCP corpus receives a higher (\texttt{\(\times\)}3) sampling weight, since it is the deployment domain itself rather than a generic stand-in for one class. A held-out OCP portion forms the chemical-plant evaluation set (Section~\ref{sec:methods-comparison}).}
-\label{fig:datasets}
+\caption{System architecture. Four sources are remapped by class name into nine classes; public images are split by picture, plant frames by recording into five folds and copied three times in training only. Four models (B, P, S, A) share one recipe, and their final weights are evaluated on held-out recordings. The dashed deployment branch was designed but not evaluated.}
+\label{fig:pipeline}
 \end{figure}
 
-Fusing annotation sets is not file concatenation, and the remapping step deserves emphasis because its failure mode is silent. Each source's integer class IDs index that source's own ontology: SH17's IDs 0--16 reference its 17-class list, not the fused map. Under naive merging, in-range IDs are reinterpreted as the wrong class, and every image with an ID at or above the fused class count is silently discarded as corrupt; in a preliminary naive merge, this alone rejected roughly 43\% of training images. Our pipeline therefore remaps explicitly before merging: each SH17 class is mapped to its fused ID or deliberately excluded (body-part classes), the mapping is recorded, and all label files are rewritten before any image enters training.
+\vspace{6pt}
+\begin{table}[H]
+\caption{Images per source and split. Boxes per class: training split of each source (SH17 extra: the 600 further training images of model S), public validation and test splits, and each plant fold (whole recordings per fold). --: class not labeled in that source.}
+\label{tab:data}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{lcccccccccc}
+\toprule
+& Images & & \multicolumn{7}{c}{Boxes} \\
+\cmidrule(lr){4-10}
+Set & train/val/test & Rec. & Pers. & helm. & vest & glov. & boots & gogg. & gas m. \\
+\midrule
+Roboflow PPE-Det. & 215/46/47 & & 837 & 632 & 205 & 139 & 284 & -- & -- \\
+SH17 & 1500/300/300 & & 2{,}493 & 839 & 2{,}133 & 482 & 2{,}970 & 1{,}643 & -- \\
+SH17 extra (S only) & 600 & & 1{,}024 & 299 & 885 & 217 & 1{,}149 & 642 & -- \\
+Gas masks & 255/52/54 & & -- & -- & -- & -- & -- & -- & 406 \\
+Public train, total & 1{,}970 & & 3{,}330 & 1{,}471 & 2{,}338 & 621 & 3{,}254 & 1{,}643 & 406 \\
+Public val, total & 398 & & 689 & 295 & 479 & 118 & 650 & 332 & 81 \\
+Public test, total & 401 & & 670 & 250 & 440 & 152 & 596 & 291 & 82 \\
+\midrule
+OCP fold 0 & 42 frames & 2 & 42 & 42 & 42 & 6  & 53 & 16 & 3 \\
+OCP fold 1 & 43 frames & 3 & 44 & 34 & 32 & 22 & 64 & 0  & 15 \\
+OCP fold 2 & 40 frames & 3 & 40 & 36 & 35 & 0  & 67 & 9  & 13 \\
+OCP fold 3 & 42 frames & 3 & 42 & 24 & 42 & 3  & 63 & 4  & 7 \\
+OCP fold 4 & 40 frames & 3 & 44 & 33 & 34 & 0  & 72 & 3  & 21 \\
+OCP, all   & 207 frames & 14 & 212 & 169 & 185 & 31 & 319 & 32 & 59 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-SH17 also outnumbers the other three sources combined by roughly an order of magnitude (8{,}000 images against under 900), and both remap cost and per-epoch training cost scale directly with pool size; because validation runs every epoch under the training framework's default policy, an uncapped validation split imposes this cost as well, not only an uncapped training split. Because well-represented classes (\emph{Person}, \emph{gloves}, \emph{vest}, \emph{no\_helmet}) saturate detector performance with a few hundred examples, we cap SH17's contribution to all three splits, drawn uniformly at random with a fixed seed: 1{,}500 training images, and 300 each for validation and test. This bounds fine-tuning and per-epoch validation cost on commodity compute (a single Colab GPU) without a material cost to accuracy on common classes, at the price of proportionally thinning classes already scarce within SH17 itself, and, for validation and test, of computing reported metrics on a fixed random subsample rather than the full corpus. Both trade-offs are returned to in Section~\ref{sec:discussion}.
+\textbf{Four training sets.} Table~\ref{tab:models} lists the models, each differing from the previous one in one factor. B is the construction-only benchmark. We train it ourselves with the same recipe as the other models, so its architecture, checkpoint and settings are known. Going from B to P adds public data and classes, and going from P to S adds training-set size alone. From S to A, 497 further public images are replaced by about 165 plant frames shown three times, which keeps the number of training images per epoch the same and isolates the effect of plant imagery. S sees more distinct images than A, which makes it a conservative control.
 
-The gas-mask class receives targeted treatment: respiratory protection is among the most safety-relevant items at chemical sites yet under-represented in construction-skewed public data, so the class is populated by the Roboflow gas masks corpus \cite{roboflowgasmasks}. Unlike the OCP corpus, gas-mask training images are not oversampled: the source is a generic public stand-in for a single class rather than the deployment domain itself, so duplicating it would add fine-tuning cost without the domain-relevance payoff that justifies OCP's higher sampling weight. Diversity within the class is instead addressed through the augmentation policy of Section~\ref{sec:methods-preprocessing} alone.
+\textbf{Why A is trained twice.} The 640-pixel runs are the controlled comparison: B, P, S and A share every setting, so their differences measure the training data alone. A$_{1280}$ is a practical step, not part of that comparison: A's data and recipe at 1280 pixels, on folds 0 and 1 (28 of the 31 gloves, 16 of the 32 goggles), to see whether resolution recovers the small PPE that 640 misses, and at what speed. Our compute budget did not allow B, P and S at 1280, so the ranking is not re-tested there; we expect it to hold, since A's lead over S comes mostly from site PPE that public models do not recognise at all (the plant's work jacket), not from object size. Its batch is 8, the T4 limit at 1280; gradient accumulation to Ultralytics' nominal batch of 64 keeps A's effective batch and optimizer.
 
-The fourth dataset component is a self-annotated corpus from OCP site cameras that captures conditions public data lacks: phosphate dust, harsh lighting transitions, and site-specific uniforms and equipment. This corpus has been collected and annotated against the fused class map using Roboflow's annotation tooling, and is included in the training mix. OCP samples receive a higher sampling weight than public samples, so each batch is biased toward deployment-realistic imagery while the public data preserves visual diversity. A held-out portion of the OCP corpus, disjoint from all training data, forms the chemical-plant evaluation set of the central comparison (Section~\ref{sec:methods-comparison}); publication of individual site frames remains subject to imagery clearance. The fused dataset is partitioned into \phX\% training, \phX\% validation, and \phX\% test splits, stratified across classes.
+\begin{table}[H]
+\caption{The four models. Plant copies ($\times$3) are made after the split, in training only.}
+\label{tab:models}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{llcc}
+\toprule
+Model & Training data & Train images & Runs \\
+\midrule
+B & Roboflow PPE-Detection (construction) & 215 & 3 seeds \\
+P & B + SH17 (1{,}500) + gas masks (255) & 1{,}970 & 3 seeds \\
+S & P + 497 further SH17 images & 2{,}467 & 3 seeds \\
+A & P + plant frames of four folds ($\times$3) & 2{,}462 to 2{,}471 & 5 folds \\
+A$_{1280}$ & as A, input 1280 pixels, batch 8 & 2{,}462 to 2{,}471 & folds 0, 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-\subsection{Preprocessing}
-\label{sec:methods-preprocessing}
+\textbf{Training recipe.} We use Ultralytics 8.4.95 \cite{ultralytics2023} and YOLOv8n from COCO weights (3.0M parameters, 8.1 GFLOPs at 640), with input 640, batch 16, 50 epochs, AdamW (learning rate $7.7\times10^{-4}$, $\beta_1$ 0.9, weight decay $5\times10^{-4}$, 3 warm-up epochs; Ultralytics' automatic choice for runs under 10{,}000 iterations), HSV jitter, flips, random erasing (0.4) and mosaic (off for the last 10 epochs), on a Tesla T4 (Google Colab). The augmentations were chosen for plant conditions. Colour jitter imitates dust haze and glare, erasing imitates pipes and equipment hiding part of a worker, and mosaic covers the wide range of worker sizes across camera positions. All runs share one validation split of 398 public images. We validate only after the last epoch and keep the final weights, so no checkpoint is selected on any data. B, P and S use seeds 0, 1 and 2; A uses seed 0 in each fold.
 
-All images are resized to $640\times640$ pixels. The augmentation policy targets the visual failure modes of industrial CCTV. HSV jitter perturbs hue, saturation, and value to simulate the colour and contrast shifts produced by dust haze and glare. Horizontal flipping doubles pose variety. Random erasing imitates partial occlusion by equipment and other workers. Mosaic augmentation composites four training images to vary object scale and context, and is disabled for the final training epochs so that late optimization sees realistically composed frames.
+\textbf{Test sets.} The fold-$k$ model of A is tested only on the recordings of fold $k$. B, P and S never see plant frames and are tested on all 207, so pooling A's five out-of-fold predictions puts every model on the same frames. The public test set has 401 images (47 construction, 300 SH17, 54 gas mask). Its SH17 and gas-mask images (354, called held-out images below) come from the same sources as training images, so they do not test transfer to a new setting.
 
-\subsection{Model Training}
-\label{sec:methods-training}
+\textbf{Scoring and uncertainty.} One evaluation script computes every number (Table~\ref{tab:protocol}). Each model predicts once per test set at a confidence floor of 0.001 (NMS IoU 0.7, at most 300 boxes). mAP@50 and mAP@50:95 follow the COCO definition (greedy matching, 101-point interpolation), and our implementation agrees with pycocotools to $10^{-6}$. Precision and recall are pooled over classes at confidence 0.25 and IoU 0.5. Classes without ground truth in a test set are left out of the mean. \emph{Common} classes are those B was trained on (on plant frames: Person, helmet, vest, gloves, boots), and \emph{all} means the nine classes (seven on plant frames). We report mean $\pm$ s.d.\ over seeds (B, P, S) or folds (A), and 95\% confidence intervals from 1{,}000 bootstrap resamples of the 14 recordings. We resample whole recordings because frames of one recording are correlated, and we compute model differences on the same resamples.
 
-The detector is YOLOv8n \cite{ultralytics2023}, the nano variant of YOLOv8: 3.0M parameters, 8.1 GFLOPs at $640\times640$, and 6.3 MB of weights. The small footprint is deliberate: retrofit deployment means inference must run on commodity hardware alongside existing video infrastructure. Training runs on Google Colab for up to 50 epochs at $640\times640$ with batch size 16, stopping early if validation mAP does not improve over 20 consecutive epochs (patience 20); the reported run trained for \phX{} epochs in practice. Optimizer selection is left to the framework's automatic policy, which configures an SGD-family optimizer with initial learning rate 0.01, momentum 0.937, and weight decay $5\times10^{-4}$; the first three epochs apply learning-rate warmup. The best checkpoint by validation fitness is exported as \texttt{best.pt} and used in all subsequent stages. Detection accuracy is reported in Section~\ref{sec:results}.
-
-\subsection{Generic-vs-Adapted Comparison Protocol}
-\label{sec:methods-comparison}
-
-The central experiment asks whether generic benchmark training transfers to an operating chemical plant. The \emph{generic baseline} is the detector trained solely on the Roboflow PPE-Detection corpus \cite{roboflowppe}: 308 images over nine construction-oriented classes, with 58.1\% precision, 64.4\% recall, and 59.1\% mAP@50 on its own validation split. This is what a practitioner who deploys the public benchmark model obtains off the shelf. The \emph{industrial-adapted model} is the fused-dataset detector of Section~\ref{sec:methods-training}.
-
-Both models are evaluated on two test sets neither saw during training: the held-out OCP site imagery of Section~\ref{sec:methods-dataset} (the headline comparison, since it is exactly the deployment domain) and an \emph{industrial proxy} set of held-out SH17 industrial scenes and gas-mask images \cite{roboflowgasmasks}, publishable without imagery clearance. Because the class inventories differ, metrics are computed over the classes common to both maps (person, helmet, vest, gloves, and their negative states) at identical resolution and confidence thresholds. The baseline also differs in training-set size, a confound discussed in Section~\ref{sec:discussion}; the comparison measures what the public benchmark model actually delivers on plant imagery, which is the deployment-relevant question.
-
-\subsection{Alert and Deployment Architecture}
-\label{sec:methods-alerts}
-
-When the detector flags a violation above the operating confidence threshold, the dispatch stage pushes an alert (camera ID, violation class, detection confidence, and a timestamped clip) over the sites' existing network. Detector inference runs on commodity compute, so the pipeline requires no new capital hardware, and coverage is continuous: unlike a human operator, it has no attention span to exhaust.
+\begin{table}[H]
+\caption{Protocol behind each number. All: final-epoch weights, input 640, AP confidence floor 0.001, P/R at confidence 0.25, matching IoU 0.5, NMS IoU 0.7.}
+\label{tab:protocol}
+\centering
+\scriptsize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lllll}
+\toprule
+Table & Models & Test set & Classes & Images (rec.) \\
+\midrule
+\ref{tab:main} & B, P, S, A & plant frames, pooled & common / all & 207 (14) \\
+\ref{tab:other} & B, P, S, A & public / construction / held-out & common / all & 401 / 47 / 354 \\
+\ref{tab:perclass} & B, S, A & plant frames, pooled & per class & 207 (14) \\
+\bottomrule
+\end{tabular}
+\end{table}
